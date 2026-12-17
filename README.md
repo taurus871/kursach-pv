@@ -1,67 +1,69 @@
 # CryptoRegimes
 
-Кластеризация рыночных режимов криптовалют методом k-means на C++17 с распараллеливанием через OpenMP.
+**English** · [Русский](README.ru.md)
 
-Программа берёт исторические свечи Binance, считает по скользящему окну пять признаков поведения цены и делит рынок на режимы: восходящий тренд, нисходящий тренд, боковик и высокая волатильность. Признаки, стандартизация и итерации k-means считаются параллельно, а результат **побитово совпадает** с последовательной версией при любом числе потоков.
+Market regime clustering for cryptocurrencies with k-means, written in C++17 and parallelized with OpenMP.
 
-Курсовой проект по дисциплине «Основы параллельных вычислений», БГТУ «ВОЕНМЕХ», 2026.
+The program reads historical Binance candles, computes five rolling-window features of price behaviour and splits the market into regimes: uptrend, downtrend, sideways and high volatility. Feature extraction, standardization and k-means iterations run in parallel, and the result is **bit-for-bit identical** to the sequential version for any number of threads.
 
-## Главное
+Course project for "Fundamentals of Parallel Computing", BSTU "VOENMEH", 2026.
 
-- **Ускорение до 4,59×** на 10 потоках (Apple M4, 4P + 6E ядер), 525 тыс. точек.
-- **Детерминированность.** Вместо `reduction` используются частичные суммы по 512 фиксированным блокам, которые складываются в порядке номеров блоков. Порядок сложений не зависит от числа потоков, поэтому метки и центроиды совпадают с последовательной версией бит в бит. Это проверяется хешем меток при каждом запуске.
-- **Без блокировок.** Каждый поток пишет только в свои блоки: ни мьютексов, ни `atomic`, ни `critical`.
-- **k-means++ тоже параллельный**: расстояния D(x) и их суммы считаются по тем же блокам.
-- **HTML-отчёт без интернета**: график цены по режимам, диаграмма рассеяния, доли режимов, таблица центроидов. SVG встроен прямо в страницу.
+## Highlights
 
-## Признаки
+- **Up to 4.59× speedup** on 10 threads (Apple M4, 4 performance + 6 efficiency cores), 525k points.
+- **Deterministic.** Instead of `reduction`, partial sums are kept for 512 fixed blocks and added up in block order. The order of additions does not depend on the thread count, so labels and centroids match the sequential version exactly. Every run checks this with a hash of the labels.
+- **Lock-free.** Each thread writes only to its own blocks: no mutexes, no `atomic`, no `critical`.
+- **Parallel k-means++ too**: distances D(x) and their sums are computed over the same blocks.
+- **Offline HTML report**: price chart coloured by regime, feature scatter plot, regime shares, centroid table. SVG is embedded in the page.
 
-Считаются для каждой свечи по окну из W предыдущих (W = 24 для часовых свечей, 60 для минутных), затем приводятся к z-оценкам.
+## Features
 
-| Признак | Что характеризует |
+Computed for each candle over a window of W previous candles (W = 24 for hourly, 60 for minute data), then converted to z-scores.
+
+| Feature | What it captures |
 |---|---|
-| `ret` – логдоходность за окно | направление и величину движения |
-| `vol` – СКО одношаговых доходностей | разброс изменений цены |
-| `range` – средний (H − L) / C | амплитуду внутри свечей |
-| `vratio` – ln(объём за W / объём за 4W) | активность торгов относительно фона |
-| `eff` – \|ΔC\| / Σ\|ΔCᵢ\| | направленность движения (1 = тренд, 0 = пила) |
+| `ret` – log return over the window | direction and size of the move |
+| `vol` – std. dev. of one-step returns | dispersion of price changes |
+| `range` – mean (H − L) / C | intra-candle amplitude |
+| `vratio` – ln(volume over W / volume over 4W) | trading activity relative to background |
+| `eff` – \|ΔC\| / Σ\|ΔCᵢ\| | directionality (1 = trend, 0 = chop) |
 
-## Результаты
+## Results
 
-Режимы BTCUSDT, часовые свечи, 2021–2025, k = 4:
+BTCUSDT regimes, hourly candles, 2021–2025, k = 4:
 
-| Режим | Доля | ret, % | vol, % | eff |
+| Regime | Share | ret, % | vol, % | eff |
 |---|---|---|---|---|
-| Боковик | 56,3 % | 0,09 | 0,385 | 0,12 |
-| Восходящий тренд | 18,5 % | 4,12 | 0,622 | 0,38 |
-| Нисходящий тренд | 17,5 % | −3,36 | 0,586 | 0,34 |
-| Высокая волатильность | 7,7 % | −1,88 | 1,297 | 0,16 |
+| Sideways | 56.3 % | 0.09 | 0.385 | 0.12 |
+| Uptrend | 18.5 % | 4.12 | 0.622 | 0.38 |
+| Downtrend | 17.5 % | −3.36 | 0.586 | 0.34 |
+| High volatility | 7.7 % | −1.88 | 1.297 | 0.16 |
 
-Время полного расчёта (признаки + стандартизация + k-means), среднее по 5 повторам:
+Full computation time (features + standardization + k-means), mean of 5 runs:
 
-| Набор | Точек | Последовательно | 4 потока | 10 потоков | Ускорение |
+| Dataset | Points | Sequential | 4 threads | 10 threads | Speedup |
 |---|---|---|---|---|---|
-| BTCUSDT 1h | 43 714 | 18,7 мс | 5,8 мс | 6,1 мс | 3,42× (8 п.) |
-| 5 монет 1h | 218 570 | 70,3 мс | 21,0 мс | 16,8 мс | 4,17× |
-| BTCUSDT 1m, static | 525 360 | 662,2 мс | 214,9 мс | 161,9 мс | 4,09× |
-| BTCUSDT 1m, guided | 525 360 | 662,2 мс | 204,4 мс | 143,1 мс | **4,59×** |
+| BTCUSDT 1h | 43,714 | 18.7 ms | 5.8 ms | 6.1 ms | 3.42× (8 thr.) |
+| 5 coins 1h | 218,570 | 70.3 ms | 21.0 ms | 16.8 ms | 4.17× |
+| BTCUSDT 1m, static | 525,360 | 662.2 ms | 214.9 ms | 161.9 ms | 4.09× |
+| BTCUSDT 1m, guided | 525,360 | 662.2 ms | 204.4 ms | 143.1 ms | **4.59×** |
 
-До четырёх потоков работают только производительные ядра, и эффективность держится на уровне 0,8–0,95. На пятом потоке подключаются энергоэффективные ядра: при `static` поток на E-ядре становится узким местом, и время даже растёт. Расписание `guided` раздаёт блоки динамически и сглаживает эту разницу. Полные данные лежат в [`results/summary.csv`](results/summary.csv), графики в `results/fig_*.png`.
+Up to four threads only the performance cores are used and efficiency stays at 0.8–0.95. From the fifth thread the efficiency cores join in: with `static` a thread on an E-core becomes the bottleneck and time even goes up. The `guided` schedule hands out blocks dynamically and smooths out the difference. Full data is in [`results/summary.csv`](results/summary.csv), plots in `results/fig_*.png`.
 
-## Сборка
+## Build
 
-Нужен компилятор с поддержкой C++17 и OpenMP.
+Requires a C++17 compiler with OpenMP.
 
 ```sh
-brew install libomp   # только macOS
+brew install libomp   # macOS only
 ./build.sh            # macOS: clang++ + libomp, Linux: g++ -fopenmp
 ```
 
-Бинарник появится в `bin/cryptoregime`.
+The binary is written to `bin/cryptoregime`.
 
-## Данные
+## Data
 
-Используется открытый архив [data.binance.vision](https://data.binance.vision), регистрация не нужна. Программа ищет месячные CSV в `data/binance/csv` с именами вида `BTCUSDT-1h-2021-01.csv`. Пример загрузки часовых свечей:
+Uses the public archive at [data.binance.vision](https://data.binance.vision), no account needed. The program looks for monthly CSV files in `data/binance/csv` named like `BTCUSDT-1h-2021-01.csv`. Example download of hourly candles:
 
 ```sh
 mkdir -p data/binance/csv && cd data/binance/csv
@@ -75,47 +77,47 @@ for s in BTCUSDT ETHUSDT SOLUSDT BNBUSDT XRPUSDT; do
 done
 ```
 
-Для минутных свечей замените `1h` на `1m`. Формат времени Binance (до 2025 года миллисекунды, с 2025 года микросекунды) определяется автоматически. Битые строки отбрасываются, пропуски в ряду подсчитываются.
+For minute candles replace `1h` with `1m`. Binance's timestamp format (milliseconds before 2025, microseconds from 2025) is detected automatically. Malformed rows are dropped and gaps in the series are counted.
 
-## Запуск
+## Usage
 
-Без аргументов открывается интерактивное меню: выбор данных, параметры, кластеризация, подбор k, замеры, отчёт.
+With no arguments an interactive menu opens: data selection, parameters, clustering, choosing k, benchmarks, report.
 
 ```sh
 ./bin/cryptoregime
 ```
 
-Пакетный режим:
+Batch mode:
 
 ```sh
-# кластеризация + HTML-отчёт и CSV меток в out/
+# clustering + HTML report and label CSV in out/
 ./bin/cryptoregime run --symbols BTCUSDT --interval 1h --k 4 --threads 10
 
-# подбор k: инерция и силуэт для k = 2..8
+# choosing k: inertia and silhouette for k = 2..8
 ./bin/cryptoregime elbow --symbols BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT --interval 1h
 
-# серия замеров в CSV
+# benchmark series to CSV
 ./bin/cryptoregime bench --symbols BTCUSDT --interval 1m --tlist 1,2,4,8,10 --repeat 5 --schedule guided --csv results/bench.csv
 
-# полный прогон замеров из курсовой с графиками
+# full benchmark run from the course project, with plots
 ./scripts/bench.sh
 ```
 
-Основные ключи: `--symbols`, `--interval`, `--k`, `--window`, `--threads`, `--schedule static|dynamic|guided`, `--chunk`, `--repeat`, `--tlist`, `--kmin`/`--kmax`, `--data` (каталог с CSV), `--out`, `--csv`.
+Main options: `--symbols`, `--interval`, `--k`, `--window`, `--threads`, `--schedule static|dynamic|guided`, `--chunk`, `--repeat`, `--tlist`, `--kmin`/`--kmax`, `--data` (CSV directory), `--out`, `--csv`.
 
-## Структура
+## Layout
 
 ```
 src/
-  common.hpp     разбиение на блоки, run_blocks, таймер
-  candles.cpp    чтение и проверка CSV Binance
-  features.cpp   признаки и стандартизация
-  kmeans.cpp     k-means++, итерации Ллойда, силуэт
-  report.cpp     названия режимов, HTML-отчёт, CSV меток
-  main.cpp       меню и команды run / elbow / bench / report
-scripts/         замеры, графики, диаграммы
-results/         сырые замеры, сводка, графики
-report/          пояснительная записка (md, docx, pdf)
+  common.hpp     block partitioning, run_blocks, timer
+  candles.cpp    reading and validating Binance CSV
+  features.cpp   features and standardization
+  kmeans.cpp     k-means++, Lloyd iterations, silhouette
+  report.cpp     regime naming, HTML report, label CSV
+  main.cpp       menu and run / elbow / bench / report commands
+scripts/         benchmarks, plots, diagrams
+results/         raw measurements, summary, plots
+report/          course project report in Russian (md, docx, pdf)
 ```
 
-Пояснительная записка с теорией, методикой эксперимента и разбором результатов: [`report/kursach.pdf`](report/kursach.pdf).
+The full report with theory, experiment methodology and discussion of results (in Russian): [`report/kursach.pdf`](report/kursach.pdf).
